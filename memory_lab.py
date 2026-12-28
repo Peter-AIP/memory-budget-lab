@@ -3,6 +3,8 @@ import argparse
 import json
 import random
 from dataclasses import dataclass, replace
+from fractions import Fraction
+from itertools import combinations
 from pathlib import Path
 
 POLICIES = ("fifo", "compact", "evict", "peel")
@@ -105,6 +107,29 @@ def read_trace(path):
             yield event
 
 
+def frontier(results):
+    """Find the upper envelope of exact hit counts for one shared trace."""
+    cuts = {Fraction(0), Fraction(1)}
+    lines = [(r["policy"], r["correct"], r["evidence"] - r["correct"])
+             for r in results]
+    for (_, a, m), (_, b, n) in combinations(lines, 2):
+        if m != n:
+            point = Fraction(b - a, m - n)
+            if 0 < point < 1:
+                cuts.add(point)
+    ordered = sorted(cuts)
+    spans = []
+    for lo, hi in zip(ordered, ordered[1:]):
+        mid = (lo + hi) / 2
+        scores = {name: a + m * mid for name, a, m in lines}
+        best = max(scores.values())
+        winners = tuple(k for k, v in scores.items() if v == best)
+        if spans and spans[-1][2] == winners:
+            lo = spans.pop()[0]
+        spans.append((lo, hi, winners))
+    return spans
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--trace", type=Path, help="JSONL arrays [key,value,source]")
@@ -113,7 +138,9 @@ def main():
     parser.add_argument("--steps", type=int, default=128)
     parser.add_argument("--corrections", type=float, default=0.6)
     parser.add_argument("--length", type=int, default=256)
-    parser.add_argument("--json", action="store_true", help="emit raw counts as JSON")
+    output = parser.add_mutually_exclusive_group()
+    output.add_argument("--json", action="store_true", help="emit raw counts as JSON")
+    output.add_argument("--frontier", action="store_true", help="show proof-weight breakpoints")
     args = parser.parse_args()
     if (min(args.budgets) < 0 or args.steps < 1 or args.length < 0
             or not 0 <= args.corrections <= 1):
@@ -126,6 +153,12 @@ def main():
         parser.error(str(error))
     if args.json:
         print(json.dumps(results))
+        return
+    if args.frontier:
+        for start in range(0, len(results), len(POLICIES)):
+            group = results[start:start + len(POLICIES)]
+            for lo, hi, names in frontier(group):
+                print(f"{group[0]['budget']} bytes: {lo} < proof weight < {hi}: {', '.join(names)}")
         return
     print(" bytes  policy   correct%   stale%    miss%   proof%   peak")
     for r in results:

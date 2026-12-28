@@ -3,10 +3,22 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from memory_lab import Event, POLICIES, read_trace, replay, synthetic, write
+from fractions import Fraction
+
+from memory_lab import Event, POLICIES, frontier, read_trace, replay, synthetic, write
 
 
 class MemoryTest(unittest.TestCase):
+    def test_exact_breakpoint_and_tied_policies(self):
+        results = [dict(policy=p, correct=c, evidence=e)
+                   for p, c, e in [("a", 9, 0), ("b", 6, 6), ("c", 6, 6), ("d", 5, 4)]]
+        self.assertEqual(frontier(results), [(0, Fraction(1, 3), ("a",)),
+                                             (Fraction(1, 3), 1, ("b", "c"))])
+
+    def test_frontier_empty_store(self):
+        runs = [replay([Event("x", "1", "a")], p, 0) for p in POLICIES]
+        self.assertEqual(frontier(runs), [(0, 1, POLICIES)])
+
     def test_exact_utf8_boundary(self):
         event = Event("色", "青", 'a"\n')
         size = len('["色","青","a\\"\\n"]\n'.encode())
