@@ -1,5 +1,7 @@
 # memory-budget-lab
 
+**English** · [简体中文](README.zh-CN.md)
+
 Give a coding agent the current project decisions across sessions, with revision checks for competing writers and a hard byte limit on the context you send.
 
 Copy [decisions.py](decisions.py) or use the checkout. All you need is Python 3.13 with SQLite. Run this example once with a fresh demo database.
